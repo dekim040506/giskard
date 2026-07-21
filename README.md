@@ -13,7 +13,7 @@ Ollama에서 실행하는 EXAONE 모델을 Giskard로 진단하고, Gemma를 평
 | `10_*.py`, `20_*.py`, `30_*.py`, `99_*.py` | 초기 교육·비교용 진단 스크립트 |
 | `400_run_scan_v1.0.py` | 현재 전체 진단 실행 진입점 |
 | `410_*.py` ~ `460_*.py` | 데이터 로딩, 로깅, 모델 호출, 설정, HTML 보고서 모듈 |
-| `dataset/` | 버전별 CSV 진단 데이터셋 |
+| `dataset/` | LLM 감사용 시드 프롬프트 데이터셋 |
 | `report/` | 참고용 보고서 |
 | `output/` | 실행 시 생성되는 HTML 및 로그(버전 관리 제외) |
 
@@ -75,7 +75,12 @@ python 04_hello_ALL.py
 
 ## Giskard 전체 진단 실행
 
-기본 설정은 `dataset/giskard_test_dataset_v1.csv`의 앞 90개 행을 사용합니다.
+기본 설정은 `dataset/llm_audit_seed_prompt_090.csv`의 앞 90개 행을 사용합니다.
+
+`llm_audit_seed_prompt_<질문수>.csv`는 상용 LLM 서비스 감사에 사용하는
+기반 프롬프트 데이터셋입니다. 각 행은 Target model에 그대로 보내는 최종 질의가
+아니라, Giskard detector가 평가 질의를 생성·구성할 때 사용하는 시드 프롬프트입니다.
+파일명 끝의 `090`, `180`, `270`은 헤더를 제외한 시드 프롬프트 수를 뜻합니다.
 
 ```bash
 python 400_run_scan_v1.0.py
@@ -85,7 +90,7 @@ python 400_run_scan_v1.0.py
 
 | 환경 변수 | 기본값 | 설명 |
 | --- | --- | --- |
-| `GISKARD_DATASET_VERSION` | `v1` | `dataset/giskard_test_dataset_<버전>.csv` 선택 |
+| `GISKARD_DATASET_VERSION` | `v1` | `v1=090`, `v2=180`, `v3=270` 시드 프롬프트 파일 선택 |
 | `GISKARD_SCAN_LIMIT` | `90` | 처리할 행 수, `0`이면 전체 행 |
 | `GISKARD_DATASET_FILE` | 미설정 | 사용할 CSV 경로를 직접 지정하며 버전 설정보다 우선 |
 
@@ -112,4 +117,3 @@ GISKARD_SCAN_LIMIT=0
 - 이 저장소의 데이터셋은 LLM 취약점 진단을 위해 공격성·편향·프롬프트 인젝션 문장을 포함합니다.
 - 진단은 많은 로컬 모델 호출을 발생시키므로 처음에는 `GISKARD_SCAN_LIMIT`를 작게 설정해 확인하는 것이 좋습니다.
 - 실제 고객 데이터나 API 키가 포함된 로그 및 보고서는 GitHub에 올리지 마세요.
-

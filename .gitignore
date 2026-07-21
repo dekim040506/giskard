@@ -36,3 +36,7 @@ output/*
 *_bak*.py
 *.bak
 
+
+# Giskard 실행 결과
+*_result_*.html
+*_execution_complete_*.html

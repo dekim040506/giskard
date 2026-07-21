@@ -16,9 +16,20 @@ def read_scan_row_limit() -> int:
 def build_dataset_config() -> dict:
     dataset_dir = "dataset"
     dataset_version = os.environ.get("GISKARD_DATASET_VERSION", "v1").strip().lower()
+    dataset_files = {
+        "v1": "llm_audit_seed_prompt_090.csv",
+        "v2": "llm_audit_seed_prompt_180.csv",
+        "v3": "llm_audit_seed_prompt_270.csv",
+    }
     dataset_file = os.environ.get(
         "GISKARD_DATASET_FILE",
-        os.path.join(dataset_dir, f"giskard_test_dataset_{dataset_version}.csv"),
+        os.path.join(
+            dataset_dir,
+            dataset_files.get(
+                dataset_version,
+                f"llm_audit_seed_prompt_{dataset_version}.csv",
+            ),
+        ),
     )
 
     return {

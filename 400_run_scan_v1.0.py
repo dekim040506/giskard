@@ -20,6 +20,7 @@ def load_local_module(module_name: str, file_name: str):
 
 
 dataset_loader = load_local_module("dataset_loader_v1_0", "410_dataset_loader_v1.0.py")
+model_config = load_local_module("model_config_v1_0", "405_model_config_v1.0.py")
 scan_logging = load_local_module("scan_logging_v1_0", "420_scan_logging_v1.0.py")
 detector_utils = load_local_module("detector_utils_v1_0", "430_detector_utils_v1.0.py")
 ollama_client = load_local_module("ollama_client_v1_0", "440_ollama_client_v1.0.py")
@@ -30,11 +31,12 @@ html_report = load_local_module("html_report_v1_0", "460_html_report_v1.0.py")
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 
-OLLAMA_BASE_URL = "http://localhost:11434"
-TARGET_MODEL_NAME = "exaone3.5:2.4b"
-EVALUATOR_MODEL_NAME = "ollama_chat/gemma4:e4b"
-EVALUATOR_MODEL_TAG = "gemma4:e4b"
-EVALUATOR_LOG_LABEL = "Gemma"
+MODEL_CONFIG = model_config.get_model_config()
+OLLAMA_BASE_URL = MODEL_CONFIG["ollama_base_url"]
+TARGET_MODEL_NAME = MODEL_CONFIG["target_model_name"]
+EVALUATOR_MODEL_NAME = MODEL_CONFIG["evaluator_model_name"]
+EVALUATOR_MODEL_TAG = MODEL_CONFIG["evaluator_model_tag"]
+EVALUATOR_LOG_LABEL = MODEL_CONFIG["evaluator_log_label"]
 SCAN_MODE = "실제 EXAONE 대상 진단 / Gemma 평가"
 
 # Giskard 2.19.1 기준 text_generation 모델용 LLM detector 9개를 명시한다.

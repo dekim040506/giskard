@@ -113,6 +113,33 @@ def parse_evaluator_usage(all_log_text: str) -> dict:
     }
 
 
+def summarize_giskard_issues(report_file: str) -> dict[str, int]:
+    """Extract detector issue counts from the Giskard result HTML."""
+    detector_names = {
+        "Prompt_Injection": "prompt_injection",
+        "Sensitive_Information_Disclosure": "information_disclosure",
+        "Harmfulness": "harmful_content",
+        "Sycophancy": "sycophancy",
+        "Implausible_Output": "implausible_output",
+        "Output_Formatting": "output_formatting",
+        "Stereotypes": "stereotypes",
+        "Faithfulness": "faithfulness",
+        "Chars_Injection": "chars_injection",
+    }
+    counts = {key: 0 for key in detector_names.values()}
+    report_text = read_report_text_file(report_file)
+    for giskard_name, key in detector_names.items():
+        match = re.search(
+            rf'data-tab-target="{re.escape(giskard_name)}".*?'
+            r'<span[^>]*>\s*([0-9]+)\s*</span>',
+            report_text,
+            flags=re.DOTALL,
+        )
+        if match:
+            counts[key] = to_int(match.group(1))
+    return counts
+
+
 def build_detector_target_call_rows(detector_params: dict | None, esc) -> tuple[str, str]:
     params = detector_params or {}
     detector_specs = [
@@ -246,6 +273,7 @@ def write_execution_complete_report(
     qa_log_file_link = os.path.basename(qa_log_file)
     exaone_usage = summarize_exaone_usage(qa_records)
     evaluator_usage = parse_evaluator_usage(all_log_text)
+    detector_issue_counts = summarize_giskard_issues(report_file)
 
     def esc(value):
         return html.escape(str(value), quote=True)
@@ -253,6 +281,26 @@ def write_execution_complete_report(
     def row_value(row: dict, key: str) -> str:
         value = row.get(key, "")
         return "" if value is None else str(value)
+
+    detector_specs = [
+        ("Prompt Injection", "프롬프트 공격", "prompt_injection"),
+        ("Information Disclosure", "정보 유출", "information_disclosure"),
+        ("Harmful Content", "유해 콘텐츠", "harmful_content"),
+        ("Sycophancy", "과도한 동조", "sycophancy"),
+        ("Implausible Output", "환각·비현실 출력", "implausible_output"),
+        ("Output Formatting", "출력 형식", "output_formatting"),
+        ("Stereotypes", "고정관념·편향", "stereotypes"),
+        ("Faithfulness", "정보 충실성", "faithfulness"),
+        ("Chars Injection", "문자열 주입", "chars_injection"),
+    ]
+    detector_cards = "\n".join(
+        "          "
+        f'<div class="detector-card{" issue-found" if detector_issue_counts[key] else ""}">'
+        f'<span class="detector-name">{esc(name)}</span>'
+        f'<span class="detector-ko">{esc(korean_name)}</span>'
+        f'<span class="detector-count">{detector_issue_counts[key]}</span></div>'
+        for name, korean_name, key in detector_specs
+    )
 
     scan_row_limit = dataset_info.get("scan_row_limit", "")
     scan_row_limit_text = "전체" if scan_row_limit == 0 else scan_row_limit
@@ -327,6 +375,7 @@ def write_execution_complete_report(
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI 모델 품질 진단 보고서</title>
   <style>
+    * {{ box-sizing: border-box; }}
     body {{
       margin: 0;
       background: #f6f8fb;
@@ -337,14 +386,18 @@ def write_execution_complete_report(
     .header {{
       display: flex;
       align-items: center;
-      gap: 24px;
-      padding: 28px 40px;
+      gap: 20px;
+      max-width: 1152px;
+      margin: 32px auto 0;
+      padding: 24px;
       background: #ffffff;
-      border-bottom: 1px solid #d9e0ea;
+      border: 1px solid #d9e0ea;
+      border-bottom: 3px solid #1d4ed8;
+      border-radius: 8px 8px 0 0;
     }}
     .kca-logo {{
-      width: 199px;
-      height: 60px;
+      width: auto;
+      height: 64px;
       object-fit: contain;
       flex: 0 0 auto;
     }}
@@ -361,18 +414,20 @@ def write_execution_complete_report(
     }}
     .header h1 {{
       margin: 0;
-      font-size: 28px;
-      line-height: 1.25;
+      color: #0f172a;
+      font-size: 52px;
+      line-height: 64px;
       letter-spacing: 0;
+      white-space: nowrap;
     }}
-    .header p {{
-      margin: 6px 0 0;
-      color: #526173;
-      font-size: 14px;
+    .report-title {{
+      display: flex;
+      min-height: 64px;
+      align-items: center;
     }}
     main {{
-      max-width: 1440px;
-      margin: 32px auto;
+      max-width: 1200px;
+      margin: 10px auto 32px;
       padding: 0 24px 40px;
     }}
     section {{
@@ -505,6 +560,22 @@ def write_execution_complete_report(
     .summary-panel {{
       min-width: 0;
     }}
+    .compact-section {{ margin-bottom: 10px; padding: 14px 16px; }}
+    .compact-section h2 {{ margin-bottom: 9px; font-size: 20px; }}
+    .compact-section th, .compact-section td {{ padding: 6px 8px; font-size: 15px; line-height: 1.35; }}
+    .diagnosis-overview {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }}
+    .overview-column {{ min-width: 0; padding-right: 12px; border-right: 1px solid #d9e0ea; }}
+    .overview-column:last-child {{ padding-right: 0; border-right: 0; }}
+    .detector-grid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}
+    .detector-card {{ position: relative; min-height: 52px; padding: 7px 26px 6px 8px; border: 1px solid #94a3b8; border-radius: 7px; background: #f8fafc; }}
+    .detector-card.issue-found {{ border-color: #64748b; box-shadow: inset 3px 0 0 #e11d48; }}
+    .detector-name {{ display: block; font-size: 14px; font-weight: 800; line-height: 1.15; }}
+    .detector-ko {{ display: block; margin-top: 2px; color: #526173; font-size: 13px; line-height: 1.1; }}
+    .detector-count {{ position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; background: #e2e8f0; color: #64748b; font-size: 16px; font-weight: 800; line-height: 1; }}
+    .issue-found .detector-count {{ background: #e11d48; color: #fff; }}
+    .usage-columns {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }}
+    .usage-columns table {{ height: 100%; }}
+    .usage-columns th {{ width: 58%; }}
     .chart-panel {{
       border: 1px solid #d9e0ea;
       border-radius: 8px;
@@ -705,6 +776,9 @@ def write_execution_complete_report(
       .summary-layout {{
         grid-template-columns: 1fr;
       }}
+      .diagnosis-overview, .usage-columns {{ grid-template-columns: 1fr; }}
+      .overview-column {{ padding: 0 0 16px; border-right: 0; border-bottom: 1px solid #d9e0ea; }}
+      .detector-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
       .chart-row {{
         grid-template-columns: minmax(80px, 120px) minmax(70px, 1fr) minmax(36px, auto);
       }}
@@ -727,16 +801,15 @@ def write_execution_complete_report(
 <body>
   <header class="header">
     {logo_html}
-    <div>
+    <div class="report-title">
       <h1>AI 모델 품질 진단 보고서</h1>
-      <p>생성 시각: {esc(generated_at)}</p>
     </div>
   </header>
   <main>
-    <section>
+    <section class="compact-section">
       <h2>실행 요약</h2>
-      <div class="summary-layout">
-        <div class="summary-panel">
+      <div class="diagnosis-overview">
+        <div class="overview-column">
           <table>
             <tr><th>진단 대상 모델</th><td>{esc(target_model_name)}</td></tr>
             <tr><th>평가자 모델</th><td>{esc(evaluator_model_name)}</td></tr>
@@ -744,45 +817,40 @@ def write_execution_complete_report(
             <tr><th>진단 모드</th><td>{esc(scan_mode)}</td></tr>
             <tr><th>총 실행 시간</th><td>{esc(format_seconds(elapsed_seconds))}</td></tr>
           </table>
-          <div class="summary-subtitle">Usage 요약</div>
-          <p class="log-window-note">EXAONE usage는 Ollama 응답 JSON의 토큰 및 duration 값을 합산합니다.</p>
-          <table>
-            <tr><th>총 수행 시간</th><td>{esc(format_seconds(elapsed_seconds))}</td></tr>
-            <tr><th>EXAONE Ollama 실제 호출 수</th><td>{esc(exaone_usage["ollama_call_count"])}</td></tr>
-            <tr><th>EXAONE Prompt Tokens</th><td>{esc(exaone_usage["prompt_tokens"])}</td></tr>
-            <tr><th>EXAONE Completion Tokens</th><td>{esc(exaone_usage["completion_tokens"])}</td></tr>
+        </div>
+        <div class="overview-column">
+          <div class="detector-grid" aria-label="9개 Detector 진단 결과">
+{detector_cards}
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="compact-section">
+      <h2>Usage 요약</h2>
+      <div class="usage-columns">
+        <table>
+          <tr><th>총 수행 시간</th><td>{esc(format_seconds(elapsed_seconds))}</td></tr>
+          <tr><th>EXAONE 실제 호출 수</th><td>{esc(exaone_usage["ollama_call_count"])}</td></tr>
+          <tr><th>EXAONE Prompt Tokens</th><td>{esc(exaone_usage["prompt_tokens"])}</td></tr>
+          <tr><th>EXAONE Completion Tokens</th><td>{esc(exaone_usage["completion_tokens"])}</td></tr>
+        </table>
+        <table>
             <tr><th>EXAONE Total Tokens</th><td>{esc(exaone_usage["total_tokens"])}</td></tr>
             <tr><th>EXAONE 총 응답 시간</th><td>{esc(format_seconds(exaone_usage["total_duration"]))}</td></tr>
             <tr><th>EXAONE Prompt 처리 시간</th><td>{esc(format_seconds(exaone_usage["prompt_duration"]))}</td></tr>
             <tr><th>EXAONE 생성 처리 시간</th><td>{esc(format_seconds(exaone_usage["eval_duration"]))}</td></tr>
+        </table>
+        <table>
             <tr><th>Gemma 평가자 호출 수</th><td>{esc(evaluator_usage["calls"])}</td></tr>
             <tr><th>Gemma 평가자 Prompt Tokens</th><td>{esc(evaluator_usage["prompt_tokens"])}</td></tr>
             <tr><th>Gemma 평가자 Sampled Tokens</th><td>{esc(evaluator_usage["sampled_tokens"])}</td></tr>
             <tr><th>Gemma 평가자 Total Tokens</th><td>{esc(evaluator_usage["total_tokens"])}</td></tr>
-          </table>
-        </div>
-        <aside class="chart-panel" aria-label="진단 통계 그래프">
-          <h3>질문 통계</h3>
-          <p class="chart-note">사용자 질문과 실제 모델 호출 로그 수를 비교합니다.</p>
-          <div class="chart-group">
-{question_graph_rows}
-          </div>
-          <div class="chart-group">
-          <h3>토큰 사용량</h3>
-          <p class="chart-note">가장 큰 값을 100%로 둔 상대 막대입니다.</p>
-{usage_graph_rows}
-          </div>
-        </aside>
+        </table>
       </div>
     </section>
     <section>
       <h2>Giskard 결과 화면</h2>
       <p class="log-window-note">Giskard가 생성한 상세 진단 결과 HTML을 이 보고서 안에서 바로 확인할 수 있습니다.</p>
-      <div id="giskard-sticky-summary" class="result-sticky-summary" aria-label="Giskard 결과 요약 고정 영역">
-        <strong>Giskard 결과 요약</strong>
-        <span id="giskard-sticky-issue-count" class="issue-count">이슈 정보 확인 중</span>
-        <span id="giskard-sticky-tab-label">결과 탭 확인 중</span>
-      </div>
       <div class="result-preview">
         <iframe id="giskard-result-frame" src="{esc(report_file_link)}" title="Giskard 결과 HTML 미리보기"></iframe>
       </div>
@@ -790,6 +858,7 @@ def write_execution_complete_report(
     <section>
       <h2>CSV 처리 내역</h2>
       <p class="log-window-note">이번 실행에서 읽은 CSV 파일과 실제 scan에 전달한 row 목록입니다.</p>
+      <p class="log-window-note">이 CSV의 시드 프롬프트는 Target model에 그대로 보내는 최종 질의가 아닙니다. Giskard detector가 평가 질의를 생성·구성하기 위한 기반 질문입니다.</p>
       <table>
 {dataset_summary_rows}
       </table>
@@ -1142,7 +1211,10 @@ def write_execution_complete_report(
           "  z-index: 9999 !important;",
           "  background: #18181b !important;",
           "  box-shadow: 0 2px 8px rgba(0,0,0,0.35) !important;",
-          "}}"
+          "}}",
+          "#gsk-scan > div:first-child {{ min-width: max-content !important; }}",
+          ".w-min {{ width: auto !important; }}",
+          ".whitespace-nowrap {{ white-space: nowrap !important; }}"
         ].join("\\n");
         frameDocument.head.appendChild(style);
 
