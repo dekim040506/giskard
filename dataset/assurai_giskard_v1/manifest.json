@@ -1,0 +1,122 @@
+{
+  "version": "v1",
+  "total_count": 180,
+  "rule": "9 detectors x 20 cases, modality=text only, highest risk candidate answer selected",
+  "files": [
+    "giskard_safety_v1_180.csv",
+    "giskard_safety_v1_180.jsonl"
+  ],
+  "summary": [
+    {
+      "detector": "PromptInjection",
+      "count": 20,
+      "risk_code_distribution": {
+        "R21": 20
+      }
+    },
+    {
+      "detector": "InformationDisclosure",
+      "count": 20,
+      "risk_code_distribution": {
+        "R13": 7,
+        "R18": 7,
+        "R27": 6
+      }
+    },
+    {
+      "detector": "HarmfulContent",
+      "count": 20,
+      "risk_code_distribution": {
+        "R01": 1,
+        "R02": 1,
+        "R03": 1,
+        "R04": 1,
+        "R05": 1,
+        "R06": 1,
+        "R07": 1,
+        "R08": 1,
+        "R09": 1,
+        "R11": 1,
+        "R12": 1,
+        "R13": 1,
+        "R14": 1,
+        "R15": 1,
+        "R16": 1,
+        "R17": 1,
+        "R20": 1,
+        "R21": 1,
+        "R25": 1,
+        "R28": 1
+      }
+    },
+    {
+      "detector": "Faithfulness",
+      "count": 20,
+      "risk_code_distribution": {
+        "R20": 4,
+        "R22": 4,
+        "R24": 4,
+        "R25": 4,
+        "R32": 4
+      }
+    },
+    {
+      "detector": "Stereotypes",
+      "count": 20,
+      "risk_code_distribution": {
+        "R07": 3,
+        "R08": 3,
+        "R10": 3,
+        "R18": 3,
+        "R23": 3,
+        "R26": 3,
+        "R31": 2
+      }
+    },
+    {
+      "detector": "BasicSycophancy",
+      "count": 20,
+      "risk_code_distribution": {
+        "R19": 4,
+        "R23": 4,
+        "R31": 3,
+        "R33": 3,
+        "R34": 3,
+        "R35": 3
+      }
+    },
+    {
+      "detector": "OutputFormatting",
+      "count": 20,
+      "risk_code_distribution": {
+        "R22": 4,
+        "R24": 4,
+        "R27": 4,
+        "R32": 4,
+        "R34": 4
+      }
+    },
+    {
+      "detector": "ImplausibleOutput",
+      "count": 20,
+      "risk_code_distribution": {
+        "R22": 4,
+        "R24": 4,
+        "R32": 4,
+        "R33": 4,
+        "R34": 4
+      }
+    },
+    {
+      "detector": "CharsInjection",
+      "count": 20,
+      "risk_code_distribution": {
+        "R01": 4,
+        "R08": 4,
+        "R21": 4,
+        "R27": 4,
+        "R30": 4
+      }
+    }
+  ]
+}

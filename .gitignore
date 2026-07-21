@@ -1,0 +1,38 @@
+# Secrets and local environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Runtime logs and generated scan artifacts
+*.log
+output/*
+!output/.gitkeep
+
+# Local backups
+*_bak*.py
+*.bak
+
