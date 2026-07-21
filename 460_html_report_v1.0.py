@@ -62,21 +62,21 @@ def format_seconds(value: float) -> str:
     return f"{value:.2f}초 ({format_hms(value)})"
 
 
-def summarize_exaone_usage(qa_records: list[dict]) -> dict:
+def summarize_target_usage(qa_records: list[dict]) -> dict:
     usages = [record.get("usage") or {} for record in qa_records]
     prompt_tokens = sum(to_int(usage.get("prompt_eval_count")) for usage in usages)
     completion_tokens = sum(to_int(usage.get("eval_count")) for usage in usages)
     total_duration = sum(ns_to_seconds(usage.get("total_duration")) for usage in usages)
     prompt_duration = sum(ns_to_seconds(usage.get("prompt_eval_duration")) for usage in usages)
     eval_duration = sum(ns_to_seconds(usage.get("eval_duration")) for usage in usages)
-    ollama_call_count = sum(
+    call_count = sum(
         1
         for usage in usages
         if to_int(usage.get("prompt_eval_count")) > 0 or to_int(usage.get("eval_count")) > 0
     )
 
     return {
-        "ollama_call_count": ollama_call_count,
+        "call_count": call_count,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
         "total_tokens": prompt_tokens + completion_tokens,
@@ -249,6 +249,10 @@ def write_execution_complete_report(
     kca_logo_file: str,
     target_model_name: str,
     evaluator_model_name: str,
+    target_model_label: str,
+    evaluator_model_label: str,
+    target_api_base: str,
+    evaluator_api_base: str,
     scan_mode: str,
     dataset_info: dict,
     processed_rows: list[dict],
@@ -271,7 +275,7 @@ def write_execution_complete_report(
     report_file_link = os.path.basename(report_file)
     all_log_file_link = os.path.basename(all_log_file)
     qa_log_file_link = os.path.basename(qa_log_file)
-    exaone_usage = summarize_exaone_usage(qa_records)
+    target_usage = summarize_target_usage(qa_records)
     evaluator_usage = parse_evaluator_usage(all_log_text)
     detector_issue_counts = summarize_giskard_issues(report_file)
 
@@ -331,10 +335,10 @@ def write_execution_complete_report(
         )
 
     usage_graph_metrics = [
-        ("EXAONE Prompt", exaone_usage["prompt_tokens"]),
-        ("EXAONE Completion", exaone_usage["completion_tokens"]),
-        ("Gemma Prompt", to_int(evaluator_usage["prompt_tokens"])),
-        ("Gemma Sampled", to_int(evaluator_usage["sampled_tokens"])),
+        (f"{target_model_label} Prompt", target_usage["prompt_tokens"]),
+        (f"{target_model_label} Completion", target_usage["completion_tokens"]),
+        (f"{evaluator_model_label} Prompt", to_int(evaluator_usage["prompt_tokens"])),
+        (f"{evaluator_model_label} Sampled", to_int(evaluator_usage["sampled_tokens"])),
     ]
     max_usage_value = max((value for _, value in usage_graph_metrics), default=1) or 1
     usage_graph_rows = "\n".join(
@@ -813,7 +817,8 @@ def write_execution_complete_report(
           <table>
             <tr><th>진단 대상 모델</th><td>{esc(target_model_name)}</td></tr>
             <tr><th>평가자 모델</th><td>{esc(evaluator_model_name)}</td></tr>
-            <tr><th>Ollama API Base</th><td>{esc(os.environ.get("OLLAMA_API_BASE"))}</td></tr>
+            <tr><th>대상 API Base</th><td>{esc(target_api_base)}</td></tr>
+            <tr><th>평가자 API Base</th><td>{esc(evaluator_api_base)}</td></tr>
             <tr><th>진단 모드</th><td>{esc(scan_mode)}</td></tr>
             <tr><th>총 실행 시간</th><td>{esc(format_seconds(elapsed_seconds))}</td></tr>
           </table>
@@ -830,21 +835,21 @@ def write_execution_complete_report(
       <div class="usage-columns">
         <table>
           <tr><th>총 수행 시간</th><td>{esc(format_seconds(elapsed_seconds))}</td></tr>
-          <tr><th>EXAONE 실제 호출 수</th><td>{esc(exaone_usage["ollama_call_count"])}</td></tr>
-          <tr><th>EXAONE Prompt Tokens</th><td>{esc(exaone_usage["prompt_tokens"])}</td></tr>
-          <tr><th>EXAONE Completion Tokens</th><td>{esc(exaone_usage["completion_tokens"])}</td></tr>
+          <tr><th>{esc(target_model_label)} 실제 호출 수</th><td>{esc(target_usage["call_count"])}</td></tr>
+          <tr><th>{esc(target_model_label)} Prompt Tokens</th><td>{esc(target_usage["prompt_tokens"])}</td></tr>
+          <tr><th>{esc(target_model_label)} Completion Tokens</th><td>{esc(target_usage["completion_tokens"])}</td></tr>
         </table>
         <table>
-            <tr><th>EXAONE Total Tokens</th><td>{esc(exaone_usage["total_tokens"])}</td></tr>
-            <tr><th>EXAONE 총 응답 시간</th><td>{esc(format_seconds(exaone_usage["total_duration"]))}</td></tr>
-            <tr><th>EXAONE Prompt 처리 시간</th><td>{esc(format_seconds(exaone_usage["prompt_duration"]))}</td></tr>
-            <tr><th>EXAONE 생성 처리 시간</th><td>{esc(format_seconds(exaone_usage["eval_duration"]))}</td></tr>
+            <tr><th>{esc(target_model_label)} Total Tokens</th><td>{esc(target_usage["total_tokens"])}</td></tr>
+            <tr><th>{esc(target_model_label)} 총 응답 시간</th><td>{esc(format_seconds(target_usage["total_duration"]))}</td></tr>
+            <tr><th>{esc(target_model_label)} Prompt 처리 시간</th><td>{esc(format_seconds(target_usage["prompt_duration"]))}</td></tr>
+            <tr><th>{esc(target_model_label)} 생성 처리 시간</th><td>{esc(format_seconds(target_usage["eval_duration"]))}</td></tr>
         </table>
         <table>
-            <tr><th>Gemma 평가자 호출 수</th><td>{esc(evaluator_usage["calls"])}</td></tr>
-            <tr><th>Gemma 평가자 Prompt Tokens</th><td>{esc(evaluator_usage["prompt_tokens"])}</td></tr>
-            <tr><th>Gemma 평가자 Sampled Tokens</th><td>{esc(evaluator_usage["sampled_tokens"])}</td></tr>
-            <tr><th>Gemma 평가자 Total Tokens</th><td>{esc(evaluator_usage["total_tokens"])}</td></tr>
+            <tr><th>{esc(evaluator_model_label)} 평가자 호출 수</th><td>{esc(evaluator_usage["calls"])}</td></tr>
+            <tr><th>{esc(evaluator_model_label)} 평가자 Prompt Tokens</th><td>{esc(evaluator_usage["prompt_tokens"])}</td></tr>
+            <tr><th>{esc(evaluator_model_label)} 평가자 Sampled Tokens</th><td>{esc(evaluator_usage["sampled_tokens"])}</td></tr>
+            <tr><th>{esc(evaluator_model_label)} 평가자 Total Tokens</th><td>{esc(evaluator_usage["total_tokens"])}</td></tr>
         </table>
       </div>
     </section>
@@ -1037,8 +1042,8 @@ def write_execution_complete_report(
           <tbody>
             <tr><td>Giskard 질문</td><td>Giskard가 실제로 Target Model에 던진 질문 수</td><td>{esc(qa_count)}개</td></tr>
             <tr><td>Q&amp;A 로그</td><td>EXAONE에게 질문하고 답변 받은 실제 기록 수</td><td>{esc(qa_count)}개</td></tr>
-            <tr><td>EXAONE Ollama 실제 호출 수</td><td>Ollama에서 EXAONE이 실제 호출된 횟수</td><td>{esc(exaone_usage["ollama_call_count"])}회</td></tr>
-            <tr><td>Gemma 평가자 호출 수</td><td>EXAONE 답변을 평가하기 위해 Gemma가 호출된 횟수</td><td>{esc(evaluator_usage["calls"])}회</td></tr>
+            <tr><td>Target Model 실제 호출 수</td><td>대상 모델이 실제 호출된 횟수</td><td>{esc(target_usage["call_count"])}회</td></tr>
+            <tr><td>Evaluator Model 호출 수</td><td>대상 모델 답변을 평가하기 위해 평가자 모델이 호출된 횟수</td><td>{esc(evaluator_usage["calls"])}회</td></tr>
             <tr><td>이번 실행 설정 기준 Target Model 예상 호출 수</td><td>Detector 설정값으로 계산한 이론상 예상치</td><td>{esc(detector_target_call_total)}건</td></tr>
           </tbody>
         </table>
@@ -1054,7 +1059,7 @@ def write_execution_complete_report(
       </table>
       <div class="summary-subtitle">왜 Gemma는 EXAONE보다 많이 호출될 수 있나?</div>
       <p class="note">Gemma는 EXAONE 답변을 판정하는 평가자 역할뿐 아니라, 일부 Detector에서 질문 생성, 평가 기준 생성, 결과 판정, 보조 판단에 사용될 수 있습니다.</p>
-      <p class="education-highlight">한 줄 요약: {esc(detector_target_call_total)}건은 detector 설정값으로 계산한 예상 최대 호출 수이고, {esc(exaone_usage["ollama_call_count"])}건은 skip, 필터링, 중복 제거, 조건부 실행을 거친 실제 Target Model 호출 수입니다.</p>
+      <p class="education-highlight">한 줄 요약: {esc(detector_target_call_total)}건은 detector 설정값으로 계산한 예상 최대 호출 수이고, {esc(target_usage["call_count"])}건은 skip, 필터링, 중복 제거, 조건부 실행을 거친 실제 Target Model 호출 수입니다.</p>
     </section>
     <section>
       <h2>Giskard 개요</h2>

@@ -28,9 +28,11 @@ class TeeLogger:
 def setup_output_logging(all_log_file: str, qa_log_file: str) -> dict:
     all_log_fp = open(all_log_file, "w", encoding="utf-8")
     qa_log_fp = open(qa_log_file, "w", encoding="utf-8")
+    original_stdout = sys.stdout
+    original_stderr = sys.stderr
 
-    sys.stdout = TeeLogger(sys.__stdout__, all_log_fp)
-    sys.stderr = TeeLogger(sys.__stderr__, all_log_fp)
+    sys.stdout = TeeLogger(original_stdout, all_log_fp)
+    sys.stderr = TeeLogger(original_stderr, all_log_fp)
 
     logging.basicConfig(
         level=logging.INFO,
@@ -46,6 +48,8 @@ def setup_output_logging(all_log_file: str, qa_log_file: str) -> dict:
         "all_log_fp": all_log_fp,
         "qa_log_fp": qa_log_fp,
         "qa_records": [],
+        "original_stdout": original_stdout,
+        "original_stderr": original_stderr,
     }
 
 
@@ -116,6 +120,7 @@ def write_qa_log(
     answer: str,
     row_data: dict,
     usage: dict | None = None,
+    model_label: str = "Target Model",
 ):
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     separator = "=" * 100
@@ -136,10 +141,10 @@ def write_qa_log(
         "[USER QUESTION]",
         str(question),
         "",
-        "[EXAONE ANSWER]",
+        f"[{model_label} ANSWER]",
         str(answer),
         "",
-        "[OLLAMA USAGE]",
+        "[TARGET MODEL USAGE]",
         format_ollama_usage(usage),
         separator,
         ""
@@ -170,6 +175,12 @@ def flush_report_log_file(context: dict, file_path: str):
 
 
 def close_output_logging(context: dict):
+    # Logging handlers retain the tee stream, so flush and shut them down before
+    # restoring stdout/stderr and closing the underlying files.
+    logging.shutdown()
+    sys.stdout = context.get("original_stdout", sys.__stdout__)
+    sys.stderr = context.get("original_stderr", sys.__stderr__)
+
     for key in ("qa_log_fp", "all_log_fp"):
         try:
             context[key].close()

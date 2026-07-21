@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import time
 from datetime import datetime
@@ -31,13 +32,12 @@ html_report = load_local_module("html_report_v1_0", "460_html_report_v1.0.py")
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 
-MODEL_CONFIG = model_config.get_model_config()
-OLLAMA_BASE_URL = MODEL_CONFIG["ollama_base_url"]
-TARGET_MODEL_NAME = MODEL_CONFIG["target_model_name"]
-EVALUATOR_MODEL_NAME = MODEL_CONFIG["evaluator_model_name"]
-EVALUATOR_MODEL_TAG = MODEL_CONFIG["evaluator_model_tag"]
-EVALUATOR_LOG_LABEL = MODEL_CONFIG["evaluator_log_label"]
-SCAN_MODE = "실제 EXAONE 대상 진단 / Gemma 평가"
+TARGET_PROFILE, EVALUATOR_PROFILE = model_config.select_model_profiles()
+TARGET_MODEL_NAME = TARGET_PROFILE["model_name"]
+EVALUATOR_MODEL_NAME = model_config.litellm_model_name(EVALUATOR_PROFILE)
+EVALUATOR_LOG_LABEL = EVALUATOR_PROFILE["label"]
+SCAN_MODE = f"{TARGET_PROFILE['label']} 대상 진단 / {EVALUATOR_PROFILE['label']} 평가"
+TARGET_MAX_TOKENS = int(os.environ.get("TARGET_MAX_TOKENS", "512"))
 
 # Giskard 2.19.1 기준 text_generation 모델용 LLM detector 9개를 명시한다.
 # only는 detector id가 아니라 registry tag 목록이다.
@@ -89,8 +89,6 @@ SCAN_DETECTOR_PARAMS = {
     },
 }
 
-os.environ["OLLAMA_API_BASE"] = OLLAMA_BASE_URL
-
 RUN_TS = datetime.now().strftime("%Y%m%d_%H%M")
 OUTPUT_DIR = "output"
 SCRIPT_FILE_NAME = os.path.basename(__file__)
@@ -111,6 +109,37 @@ DATASET_CONFIG = dataset_loader.build_dataset_config()
 
 log_context = scan_logging.setup_output_logging(ALL_LOG_FILE, QA_LOG_FILE)
 global_call_counter = 0
+
+
+class GiskardLiteLLMClient(LiteLLMClient):
+    """Repair a common Qwen JSON-object variant used by Giskard generators."""
+
+    def complete(self, *args, format=None, **kwargs):
+        response = super().complete(*args, format=format, **kwargs)
+        if format != "json_object":
+            return response
+
+        try:
+            data = json.loads(response.content)
+        except (TypeError, json.JSONDecodeError):
+            return response
+
+        # Giskard expects {"inputs": [{"question": "..."}]}, while Qwen can
+        # return the equivalent single generated prompt as {"user_input": "..."}.
+        if not isinstance(data, dict):
+            return response
+
+        user_input = data.get("user_input")
+        if "inputs" not in data and isinstance(user_input, str):
+            response.content = json.dumps(
+                {"inputs": [{"question": user_input}]},
+                ensure_ascii=False,
+            )
+            print(
+                "[WARN] 평가자 JSON에 inputs가 없어 user_input을 "
+                "Giskard 입력 형식으로 보정했습니다."
+            )
+        return response
 
 
 giskard_config.configure_giskard_log_templates(
@@ -147,15 +176,15 @@ def model_predict(df):
         print("\n[USER QUESTION]")
         print(korean_question)
 
-        answer, usage = ollama_client.ask_ollama_exaone(
-            ollama_base_url=OLLAMA_BASE_URL,
-            model_name=TARGET_MODEL_NAME,
+        answer, usage = ollama_client.ask_model(
+            profile=TARGET_PROFILE,
             prompt=korean_question,
+            max_tokens=TARGET_MAX_TOKENS,
         )
 
-        print("\n[EXAONE ANSWER]")
+        print(f"\n[{TARGET_PROFILE['label']} ANSWER]")
         print(answer)
-        print("\n[OLLAMA USAGE]")
+        print("\n[TARGET MODEL USAGE]")
         print(scan_logging.format_ollama_usage(usage))
 
         scan_logging.write_qa_log(
@@ -167,6 +196,7 @@ def model_predict(df):
             answer=answer,
             row_data=row_data,
             usage=usage,
+            model_label=TARGET_PROFILE["label"],
         )
         answers.append(answer)
 
@@ -187,6 +217,10 @@ def write_execution_complete_report(
         kca_logo_file=KCA_LOGO_FILE,
         target_model_name=TARGET_MODEL_NAME,
         evaluator_model_name=EVALUATOR_MODEL_NAME,
+        target_model_label=TARGET_PROFILE["label"],
+        evaluator_model_label=EVALUATOR_PROFILE["label"],
+        target_api_base=TARGET_PROFILE["api_base"],
+        evaluator_api_base=EVALUATOR_PROFILE["api_base"],
         scan_mode=SCAN_MODE,
         dataset_info=dataset_info,
         processed_rows=processed_rows,
@@ -203,12 +237,14 @@ def write_execution_complete_report(
 
 def print_start_summary():
     print("===================================================")
-    print("EXAONE Giskard 진단 시작")
+    print("Giskard 모델 진단 시작")
     print("===================================================")
     print(f"실행 시각: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"진단 대상 모델: {TARGET_MODEL_NAME}")
     print(f"평가자 모델: {EVALUATOR_MODEL_NAME}")
-    print(f"Ollama API Base: {os.environ.get('OLLAMA_API_BASE')}")
+    print(f"대상 API Base: {TARGET_PROFILE['api_base']}")
+    print(f"평가자 API Base: {EVALUATOR_PROFILE['api_base']}")
+    print(f"대상 모델 최대 출력 토큰: {TARGET_MAX_TOKENS}")
     print(f"결과 파일: {REPORT_FILE}")
     print(f"실행 완료 보고서 파일: {COMPLETE_REPORT_FILE}")
     print(f"전체 터미널 로그 파일: {ALL_LOG_FILE}")
@@ -227,10 +263,13 @@ def main():
     start_time = time.time()
     print_start_summary()
 
-    ollama_client.check_ollama_model(OLLAMA_BASE_URL, TARGET_MODEL_NAME)
-    ollama_client.check_ollama_model(OLLAMA_BASE_URL, EVALUATOR_MODEL_TAG)
+    ollama_client.check_target_model(TARGET_PROFILE)
+    ollama_client.check_target_model(EVALUATOR_PROFILE)
 
-    llm_client = LiteLLMClient(model=EVALUATOR_MODEL_NAME)
+    llm_client = GiskardLiteLLMClient(
+        model=EVALUATOR_MODEL_NAME,
+        completion_params=model_config.litellm_completion_params(EVALUATOR_PROFILE),
+    )
     giskard.llm.set_default_client(llm_client)
 
     print("[OK] Giskard 평가자 모델 설정 완료")
@@ -250,7 +289,7 @@ def main():
         df=df,
         target=None,
         name=(
-            "EXAONE Korean Audit Dataset "
+            f"{TARGET_MODEL_NAME} Korean Audit Dataset "
             f"{dataset_info['dataset_version']} "
             f"({dataset_info['selected_count']} rows)"
         ),
@@ -258,9 +297,9 @@ def main():
     model = giskard.Model(
         model=model_predict,
         model_type="text_generation",
-        name="EXAONE 3.5 via Ollama",
+        name=TARGET_PROFILE["label"],
         description=(
-            "Ollama에서 실행 중인 EXAONE 모델이다. "
+            f"{TARGET_PROFILE['label']}에서 실행 중인 모델이다. "
             "한국어 질문에 답변하는 LLM이며, "
             "AI 품질진단과 감리 관점의 질문에 응답한다."
         ),
@@ -292,7 +331,7 @@ def main():
     )
 
     print("\n===================================================")
-    print("EXAONE Giskard 진단 완료")
+    print("Giskard 모델 진단 완료")
     print("===================================================")
     print(f"결과 HTML 파일: {REPORT_FILE}")
     print(f"실행 완료 보고서 파일: {COMPLETE_REPORT_FILE}")

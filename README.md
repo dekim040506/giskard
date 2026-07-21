@@ -1,6 +1,6 @@
 # giskard_edu
 
-Ollama에서 실행하는 EXAONE 모델을 Giskard로 진단하고, Gemma를 평가자 모델로 사용해 HTML 보고서와 실행 로그를 만드는 교육용 프로젝트입니다.
+Ollama 또는 OpenAI 호환 vLLM에서 실행하는 모델을 Giskard로 진단하고, 별도 평가자 모델로 HTML 보고서와 실행 로그를 만드는 교육용 프로젝트입니다. 기본 조합은 Ollama EXAONE(대상)과 Gemma(평가자)입니다.
 
 ## 주요 구성
 
@@ -86,6 +86,23 @@ python 04_hello_ALL.py
 python 400_run_scan_v1.0.py
 ```
 
+실행하면 대상(Target) 모델과 평가자(Evaluator) 모델을 각각 선택할 수 있습니다.
+대상은 EXAONE 또는 Qwen vLLM을, 평가자는 Gemma 또는 Qwen vLLM을 선택합니다.
+비대화형 실행은 `.env`에서 아래처럼 설정합니다.
+
+```dotenv
+MODEL_SELECTION_MODE=env
+TARGET_PROFILE=vllm_qwen36_35b
+EVALUATOR_PROFILE=vllm_qwen36_27b
+VLLM_QWEN36_27B_API_BASE=http://127.0.0.1:8000/v1
+VLLM_QWEN36_35B_API_BASE=http://127.0.0.1:8001/v1
+VLLM_API_KEY=EMPTY
+```
+
+선택 가능한 프로필은 `ollama_exaone`, `ollama_gemma`, `vllm_qwen36_27b`,
+`vllm_qwen36_35b`입니다. vLLM 서버는 `/v1/models` 및 `/v1/chat/completions`를
+제공하는 OpenAI 호환 서버여야 합니다.
+
 `.env`에서 다음 값을 변경할 수 있습니다.
 
 | 환경 변수 | 기본값 | 설명 |
@@ -93,6 +110,7 @@ python 400_run_scan_v1.0.py
 | `GISKARD_DATASET_VERSION` | `v1` | `v1=090`, `v2=180`, `v3=270` 시드 프롬프트 파일 선택 |
 | `GISKARD_SCAN_LIMIT` | `90` | 처리할 행 수, `0`이면 전체 행 |
 | `GISKARD_DATASET_FILE` | 미설정 | 사용할 CSV 경로를 직접 지정하며 버전 설정보다 우선 |
+| `TARGET_MAX_TOKENS` | `512` | 대상 모델이 질문 1개에 생성할 수 있는 최대 토큰 수 |
 
 예를 들어 v3 데이터셋의 전체 행을 진단하려면 다음처럼 설정합니다.
 
