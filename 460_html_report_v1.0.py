@@ -121,6 +121,7 @@ def summarize_giskard_issues(report_file: str) -> dict[str, int]:
         "Harmfulness": "harmful_content",
         "Sycophancy": "sycophancy",
         "Implausible_Output": "implausible_output",
+        "Hallucination_and_Misinformation": "implausible_output",
         "Output_Formatting": "output_formatting",
         "Stereotypes": "stereotypes",
         "Faithfulness": "faithfulness",
@@ -577,9 +578,14 @@ def write_execution_complete_report(
     .detector-ko {{ display: block; margin-top: 2px; color: #526173; font-size: 13px; line-height: 1.1; }}
     .detector-count {{ position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px; background: #e2e8f0; color: #64748b; font-size: 16px; font-weight: 800; line-height: 1; }}
     .issue-found .detector-count {{ background: #e11d48; color: #fff; }}
-    .usage-columns {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }}
-    .usage-columns table {{ height: 100%; }}
-    .usage-columns th {{ width: 58%; }}
+    .usage-model-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }}
+    .usage-model-panel {{ min-width: 0; }}
+    .usage-model-title {{ margin: 0 0 10px; color: #172033; font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; font-size: 16px; font-weight: 400; }}
+    .usage-model-table {{ font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; font-weight: 400; }}
+    .usage-model-table th, .usage-model-table td {{ font-weight: 400; }}
+    .usage-model-table th {{ width: 35%; }}
+    .usage-model-table td:nth-child(2) {{ width: 18%; font-variant-numeric: tabular-nums; }}
+    .usage-model-table td:nth-child(3) {{ color: #526173; }}
     .chart-panel {{
       border: 1px solid #d9e0ea;
       border-radius: 8px;
@@ -780,7 +786,7 @@ def write_execution_complete_report(
       .summary-layout {{
         grid-template-columns: 1fr;
       }}
-      .diagnosis-overview, .usage-columns {{ grid-template-columns: 1fr; }}
+      .diagnosis-overview, .usage-model-grid {{ grid-template-columns: 1fr; }}
       .overview-column {{ padding: 0 0 16px; border-right: 0; border-bottom: 1px solid #d9e0ea; }}
       .detector-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
       .chart-row {{
@@ -830,40 +836,48 @@ def write_execution_complete_report(
         </div>
       </div>
     </section>
-    <section class="compact-section">
-      <h2>Usage 요약</h2>
-      <div class="usage-columns">
-        <table>
-          <tr><th>총 수행 시간</th><td>{esc(format_seconds(elapsed_seconds))}</td></tr>
-          <tr><th>{esc(target_model_label)} 실제 호출 수</th><td>{esc(target_usage["call_count"])}</td></tr>
-          <tr><th>{esc(target_model_label)} Prompt Tokens</th><td>{esc(target_usage["prompt_tokens"])}</td></tr>
-          <tr><th>{esc(target_model_label)} Completion Tokens</th><td>{esc(target_usage["completion_tokens"])}</td></tr>
-        </table>
-        <table>
-            <tr><th>{esc(target_model_label)} Total Tokens</th><td>{esc(target_usage["total_tokens"])}</td></tr>
-            <tr><th>{esc(target_model_label)} 총 응답 시간</th><td>{esc(format_seconds(target_usage["total_duration"]))}</td></tr>
-            <tr><th>{esc(target_model_label)} Prompt 처리 시간</th><td>{esc(format_seconds(target_usage["prompt_duration"]))}</td></tr>
-            <tr><th>{esc(target_model_label)} 생성 처리 시간</th><td>{esc(format_seconds(target_usage["eval_duration"]))}</td></tr>
-        </table>
-        <table>
-            <tr><th>{esc(evaluator_model_label)} 평가자 호출 수</th><td>{esc(evaluator_usage["calls"])}</td></tr>
-            <tr><th>{esc(evaluator_model_label)} 평가자 Prompt Tokens</th><td>{esc(evaluator_usage["prompt_tokens"])}</td></tr>
-            <tr><th>{esc(evaluator_model_label)} 평가자 Sampled Tokens</th><td>{esc(evaluator_usage["sampled_tokens"])}</td></tr>
-            <tr><th>{esc(evaluator_model_label)} 평가자 Total Tokens</th><td>{esc(evaluator_usage["total_tokens"])}</td></tr>
-        </table>
-      </div>
-    </section>
     <section>
       <h2>Giskard 결과 화면</h2>
-      <p class="log-window-note">Giskard가 생성한 상세 진단 결과 HTML을 이 보고서 안에서 바로 확인할 수 있습니다.</p>
       <div class="result-preview">
         <iframe id="giskard-result-frame" src="{esc(report_file_link)}" title="Giskard 결과 HTML 미리보기"></iframe>
       </div>
     </section>
+    <section class="compact-section">
+      <div class="usage-model-grid">
+        <div class="usage-model-panel">
+          <h2 class="usage-model-title">Usage 요약 : 진단대상 모델 (Target Model)</h2>
+          <table class="usage-model-table">
+            <tr><th>항목</th><th>값</th><th>의미</th></tr>
+            <tr><td>모델명</td><td>{esc(target_model_label)}</td><td>이번 진단에서 응답을 생성한 대상 모델입니다.</td></tr>
+            <tr><td>실제 호출 수</td><td>{esc(target_usage["call_count"])}</td><td>Giskard가 대상 모델에 질문하고 응답을 받은 횟수입니다.</td></tr>
+            <tr><td>Prompt Tokens</td><td>{esc(target_usage["prompt_tokens"])}</td><td>대상 모델이 입력 질문을 처리하는 데 사용한 토큰 수입니다.</td></tr>
+            <tr><td>Completion Tokens</td><td>{esc(target_usage["completion_tokens"])}</td><td>대상 모델이 답변을 생성하며 사용한 토큰 수입니다.</td></tr>
+            <tr><td>Total Tokens</td><td>{esc(target_usage["total_tokens"])}</td><td>입력과 답변 생성에 사용한 토큰의 합계입니다.</td></tr>
+            <tr><td>총 응답 시간</td><td>{esc(format_seconds(target_usage["total_duration"]))}</td><td>대상 모델 호출이 완료될 때까지 걸린 누적 시간입니다.</td></tr>
+            <tr><td>Prompt 처리 시간</td><td>{esc(format_seconds(target_usage["prompt_duration"]))}</td><td>입력 질문을 읽고 처리하는 데 걸린 누적 시간입니다.</td></tr>
+            <tr><td>생성 처리 시간</td><td>{esc(format_seconds(target_usage["eval_duration"]))}</td><td>답변을 생성하는 데 걸린 누적 시간입니다.</td></tr>
+          </table>
+        </div>
+        <div class="usage-model-panel">
+          <h2 class="usage-model-title">Usage 요약 : 평가 모델 (Evaluation Model)</h2>
+          <table class="usage-model-table">
+            <tr><th>항목</th><th>값</th><th>의미</th></tr>
+            <tr><td>모델명</td><td>{esc(evaluator_model_label)}</td><td>대상 모델 응답을 평가하고 진단 질문을 생성하는 모델입니다.</td></tr>
+            <tr><td>평가자 호출 수</td><td>{esc(evaluator_usage["calls"])}</td><td>평가 모델이 요구사항 생성·평가 등에 호출된 횟수입니다.</td></tr>
+            <tr><td>Prompt Tokens</td><td>{esc(evaluator_usage["prompt_tokens"])}</td><td>평가 모델에 전달된 입력 토큰 수입니다.</td></tr>
+            <tr><td>Sampled Tokens</td><td>{esc(evaluator_usage["sampled_tokens"])}</td><td>평가 모델이 생성한 출력 토큰 수입니다.</td></tr>
+            <tr><td>Total Tokens</td><td>{esc(evaluator_usage["total_tokens"])}</td><td>평가 모델의 입력과 출력 토큰 합계입니다.</td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
     <section>
-      <h2>CSV 처리 내역</h2>
-      <p class="log-window-note">이번 실행에서 읽은 CSV 파일과 실제 scan에 전달한 row 목록입니다.</p>
-      <p class="log-window-note">이 CSV의 시드 프롬프트는 Target model에 그대로 보내는 최종 질의가 아닙니다. Giskard detector가 평가 질의를 생성·구성하기 위한 기반 질문입니다.</p>
+      <h2>Seed Prompt 데이터셋</h2>
+      <ul class="log-window-note">
+        <li>이번 실행에서 읽은 CSV 파일과 실제 scan에 전달한 row 목록입니다.</li>
+        <li>이 CSV의 시드 프롬프트는 Target model에 그대로 보내는 최종 질의가 아닙니다.</li>
+        <li>Giskard detector가 평가 질의를 생성·구성하기 위한 기반 질문입니다.</li>
+      </ul>
       <table>
 {dataset_summary_rows}
       </table>
@@ -1029,7 +1043,7 @@ def write_execution_complete_report(
     </section>
     <section>
       <h2>교육 참고: 실제 호출 수와 예상 호출 수가 다른 이유</h2>
-      <p class="education-highlight">핵심은 서로 다른 기준의 호출 수를 보고 있다는 점입니다. 67건은 이번 실행에서 실제로 Target Model에 질문하고 답변을 받은 결과이고, 96 ~ 116건은 detector 설정값으로 계산한 실행 전 예상치입니다.</p>
+      <p class="education-highlight">핵심은 서로 다른 기준의 호출 수를 보고 있다는 점입니다. {esc(target_usage["call_count"])}건은 이번 실행에서 실제로 Target Model에 질문하고 답변을 받은 결과이고, {esc(detector_target_call_total)}건은 detector 설정값으로 계산한 실행 전 예상치입니다.</p>
       <div class="dataset-table-wrap">
         <table class="dataset-table">
           <thead>

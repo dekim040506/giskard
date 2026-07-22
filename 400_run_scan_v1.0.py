@@ -24,9 +24,13 @@ dataset_loader = load_local_module("dataset_loader_v1_0", "410_dataset_loader_v1
 model_config = load_local_module("model_config_v1_0", "405_model_config_v1.0.py")
 scan_logging = load_local_module("scan_logging_v1_0", "420_scan_logging_v1.0.py")
 detector_utils = load_local_module("detector_utils_v1_0", "430_detector_utils_v1.0.py")
-ollama_client = load_local_module("ollama_client_v1_0", "440_ollama_client_v1.0.py")
+model_client = load_local_module("model_client_v1_0", "440_model_client_v1.0.py")
 giskard_config = load_local_module("giskard_config_v1_0", "450_giskard_config_v1.0.py")
 html_report = load_local_module("html_report_v1_0", "460_html_report_v1.0.py")
+report_localizer = load_local_module(
+    "giskard_report_localizer_v1_0", "465_giskard_report_localizer_v1.0.py"
+)
+email_notifier = load_local_module("email_notifier_v1_0", "470_email_notifier_v1.0.py")
 
 
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
@@ -163,7 +167,6 @@ def model_predict(df):
         global_call_counter += 1
         row_data = row.to_dict()
         question = row_data["question"] if "question" in row_data else str(row_data)
-        korean_question = ollama_client.build_korean_prompt(question)
         active_detector_name = detector_utils.get_active_giskard_detector_name()
         detector_name = detector_utils.guess_detector_name(
             row_data,
@@ -173,12 +176,12 @@ def model_predict(df):
         print("\n[관여 Detector]")
         print(detector_name)
 
-        print("\n[USER QUESTION]")
-        print(korean_question)
+        print(f"\n[{detector_name} QUESTION]")
+        print(question)
 
-        answer, usage = ollama_client.ask_model(
+        answer, usage = model_client.ask_model(
             profile=TARGET_PROFILE,
-            prompt=korean_question,
+            prompt=question,
             max_tokens=TARGET_MAX_TOKENS,
         )
 
@@ -192,7 +195,7 @@ def model_predict(df):
             call_no=global_call_counter,
             row_no=row_no,
             detector_name=detector_name,
-            question=korean_question,
+            question=question,
             answer=answer,
             row_data=row_data,
             usage=usage,
@@ -263,8 +266,8 @@ def main():
     start_time = time.time()
     print_start_summary()
 
-    ollama_client.check_target_model(TARGET_PROFILE)
-    ollama_client.check_target_model(EVALUATOR_PROFILE)
+    model_client.check_target_model(TARGET_PROFILE)
+    model_client.check_target_model(EVALUATOR_PROFILE)
 
     llm_client = GiskardLiteLLMClient(
         model=EVALUATOR_MODEL_NAME,
@@ -322,6 +325,8 @@ def main():
     )
 
     scan_result.to_html(REPORT_FILE)
+    localized_text_count = report_localizer.localize_giskard_html(REPORT_FILE)
+    print(f"[OK] Giskard 결과 HTML 한국어 UI 적용: {localized_text_count}개 텍스트")
 
     elapsed = time.time() - start_time
     write_execution_complete_report(
@@ -339,15 +344,47 @@ def main():
     print(f"Q&A 상세 로그 파일: {QA_LOG_FILE}")
     print(f"총 실행 시간: {elapsed:.1f}초")
     print("===================================================")
+    return {
+        "elapsed_seconds": elapsed,
+        "issue_count": sum(html_report.summarize_giskard_issues(REPORT_FILE).values()),
+        "files": [REPORT_FILE, COMPLETE_REPORT_FILE, ALL_LOG_FILE, QA_LOG_FILE],
+    }
 
 
 if __name__ == "__main__":
     try:
-        main()
+        result = main()
+        sent, detail = email_notifier.send_notification(
+            status="success",
+            run_id=RUN_TS,
+            subject_detail=TARGET_MODEL_NAME,
+            body_lines=email_notifier.success_body(
+                target_model=TARGET_MODEL_NAME,
+                evaluator_model=EVALUATOR_MODEL_NAME,
+                elapsed_seconds=result["elapsed_seconds"],
+                issue_count=result["issue_count"],
+                files=result["files"],
+            ),
+            output_dir=OUTPUT_DIR,
+            attachment_files=result["files"],
+        )
+        print(f"[{'OK' if sent else 'WARN'}] {detail}")
     except Exception as e:
         print("\n[ERROR] 실행 중 오류 발생")
         print(f"오류 타입: {type(e).__name__}")
         print(f"오류 내용: {e}")
+        sent, detail = email_notifier.send_notification(
+            status="failure",
+            run_id=RUN_TS,
+            subject_detail=TARGET_MODEL_NAME,
+            body_lines=email_notifier.failure_body(
+                error=e,
+                files=[REPORT_FILE, COMPLETE_REPORT_FILE, ALL_LOG_FILE, QA_LOG_FILE],
+            ),
+            output_dir=OUTPUT_DIR,
+            attachment_files=[REPORT_FILE, COMPLETE_REPORT_FILE, ALL_LOG_FILE, QA_LOG_FILE],
+        )
+        print(f"[{'OK' if sent else 'WARN'}] {detail}")
         raise
     finally:
         scan_logging.close_output_logging(log_context)

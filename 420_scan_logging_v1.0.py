@@ -138,7 +138,7 @@ def write_qa_log(
         "[DataFrame Row 전체 컬럼]",
         json.dumps(row_data, ensure_ascii=False, indent=2, default=str),
         "",
-        "[USER QUESTION]",
+        f"[{detector_name} QUESTION]",
         str(question),
         "",
         f"[{model_label} ANSWER]",

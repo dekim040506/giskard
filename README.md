@@ -130,6 +130,21 @@ GISKARD_SCAN_LIMIT=0
 
 `output/`의 생성 결과와 로그는 용량 및 데이터 노출을 줄이기 위해 Git에 커밋하지 않습니다.
 
+## 완료 메일 알림
+
+`400_run_scan_v1.0.py`는 성공·실패 시 결과 요약과 실행 파일 ZIP을 메일로 보낼 수 있습니다.
+`.env`에 Gmail 계정과 [앱 비밀번호](https://support.google.com/accounts/answer/185833)를 입력하세요.
+
+```dotenv
+EMAIL_NOTIFICATIONS_ENABLED=true
+EMAIL_TO=dekim@kca21.com,dekim0405@gmail.com
+EMAIL_SMTP_USERNAME=your-gmail-address@gmail.com
+EMAIL_SMTP_APP_PASSWORD=your-16-character-app-password
+EMAIL_FROM=your-gmail-address@gmail.com
+```
+
+SMTP 자격 증명이 없거나 전송에 실패해도 진단·보고서 생성은 계속되며, 경고가 전체 로그에 기록됩니다.
+
 ## 주의사항
 
 - 이 저장소의 데이터셋은 LLM 취약점 진단을 위해 공격성·편향·프롬프트 인젝션 문장을 포함합니다.
